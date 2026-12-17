@@ -1,0 +1,26 @@
+# 홈페이지 페이지가 바뀌어 main에 올라가면 빙·네이버 등에 IndexNow로 바뀐 주소를 알린다.
+name: IndexNow
+on:
+  push:
+    branches: [main]
+    paths: ['**.html']
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: 바뀐 페이지 알리기
+        run: |
+          sleep 90  # Netlify 배포가 끝난 뒤 알리기
+          urls=$(git diff --name-only "${{ github.event.before }}" "${{ github.sha }}" -- '*.html' \
+            | grep -vE '^(admin/|draft-|download/|site/)' \
+            | sed -e 's#^index\.html$##' -e 's#^#https://madigoun.com/#' \
+            | while read u; do printf '"%s",' "$u"; done | sed 's/,$//')
+          [ -z "$urls" ] && { echo "알릴 페이지 없음"; exit 0; }
+          body="{\"host\":\"madigoun.com\",\"key\":\"9c08ec2a2f6d7e420a3999522d32e13a\",\"keyLocation\":\"https://madigoun.com/9c08ec2a2f6d7e420a3999522d32e13a.txt\",\"urlList\":[$urls]}"
+          echo "$body"
+          for ep in https://api.indexnow.org/indexnow https://searchadvisor.naver.com/indexnow; do
+            curl -s -o /dev/null -w "$ep %{http_code}\n" -X POST "$ep" -H 'Content-Type: application/json; charset=utf-8' -d "$body"
+          done
